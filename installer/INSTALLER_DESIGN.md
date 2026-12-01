@@ -53,7 +53,8 @@ installer adds it) or simply restarts: the boot guard clears one-boot switches b
    our kexts, other RDNA4 drivers, boot-args, AMFI route, disk space.
 2. `n48-install` (to write): preflight -> EFI choice -> backup -> kexts into `EFI/OC/Kexts` + config entries -> GPU
    bundles into `/Library/GPUBundles` -> services -> receipt. Only with the administrator password the user types into
-   macOS's own dialog. No restart by itself.
+   macOS's own dialog. No restart by itself. A valid existing receipt switches to an in-place update; the original
+   pre-install backup stays immutable and a failed update rolls back to the previous release.
 3. `n48-uninstall`: undoes the receipt (config.plist backup back, files removed).
 4. Per-card defaults: Navi 48 = the proven boot-arg set; Navi 44 = read-only until each step is released.
 
@@ -93,7 +94,7 @@ Note: copy bundles out of `/Library/GPUBundles` with `cp -R`, not `ditto` (`ditt
 
 | File | What |
 |---|---|
-| `apps/install.applescript` -> **RDNA4 Install.app** | preflight -> one explanation screen -> ONE password dialog -> EFI found by itself (asks only if several) -> install -> opens Privacy & Security for the one Allow -> restart button |
+| `apps/install.applescript` -> **RDNA4 Install.app** | preflight -> one explanation screen -> ONE password dialog -> EFI found by itself (asks only if several) -> first install or in-place update -> opens Privacy & Security when a kext needs Allow; both finish with a restart button |
 | `apps/uninstall.applescript` -> **RDNA4 Uninstall.app** | one confirmation -> uninstall from the receipt -> restart button |
 | `apps/settings.applescript` -> **RDNA4 Settings.app** | runs `n48-settings.sh` (fan presets) |
 | `apps/report.applescript` -> **RDNA4 Report.app** | runs `n48-report.sh`, shows the zip in Finder |
@@ -105,12 +106,20 @@ Note: copy bundles out of `/Library/GPUBundles` with `cp -R`, not `ditto` (`ditt
 Tests (all passed): anchor kext from the shell tool == AMFIAnchor's own make_injector.py output; both GPU bundles signed by the shell
 tool, every nested file matches its seal, `codesign --verify --deep --strict` clean; install on a fake EFI: kext order Lilu ->
 AMFIAnchor -> own anchor -> (user's kexts) -> Navi48Bringup, user's boot-args kept, the driver's old switches replaced by the card's
-set, boot-args added to NVRAM -> Delete, other config sections unchanged; second install refused; uninstall restores config.plist
+set, boot-args added to NVRAM -> Delete, other config sections unchanged; the second run updates in place instead; uninstall restores config.plist
 byte for byte and leaves the user's own kexts; refused without touching anything: a hand-made installation (/usr/local/navi48),
 a config that already lists Navi48Bringup, no supported card; EFI without Lilu: Lilu added FIRST; RX 9060 XT: only
 navi48bringup=1; the built release installs and the copy in Applications/RDNA4 uninstalls; the report has no user / host name,
 UUID or serial number. Fixed on the way: PlistBuddy aborts with many -c per call (now one per call); Lilu was appended last;
 stale navi48 / rdna4- switches survived.
+
+Direct-update tests use an A -> B -> C release chain against a fake EFI and fake system root. Twelve update tests and ten
+uninstall tests verify that the first install's config backup and EFI moved-aside kext remain the uninstall target, even
+when the EFI is remounted at a different path; Kernel / recovery-tool entries do not duplicate; pre-existing files,
+NVRAM values and guard settings stay user-owned; service-only release changes are detected; the same release is a
+no-op; a simulated crash is recovered before the next plan or uninstall; concurrent operations are rejected by the
+shared lock; an injected late failure rolls back to the complete previous release; and EFI replacements use a rollback
+copy on the system disk so a nearly full OpenCore partition can still be updated.
 
 Still needed before a real release (inputs of build-release.sh):
 - the generic services (`navi48/`, `LaunchDaemons/`) without the owner's manifests, monitor EDIDs or config hashes;

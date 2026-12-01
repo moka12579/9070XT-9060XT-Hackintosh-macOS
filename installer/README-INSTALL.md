@@ -37,6 +37,24 @@ The installer:
 
 It refuses to run (and changes nothing) on a Mac where the driver was installed by hand, or where OpenCore Vault is on.
 
+### Updating an installed release
+
+Run the newer **RDNA4 Install** app directly. It detects the existing receipt and changes the button to **Update**:
+
+- the files are staged and replaced in place, with rollback if any later verification fails;
+- the transaction is journaled, so the next install, update, plan, or uninstall repairs an interrupted install first;
+- update and uninstall share a lock, and EFI paths are mapped safely if macOS mounts the EFI at a different path;
+- the original pre-install `config.plist`, EFI kexts, and OpenCore recovery entry remain the uninstall baseline;
+- `Kernel -> Add` and the **RDNA4: Remove the driver** boot-menu item are updated in place, so they do not duplicate;
+- pre-existing files and NVRAM values that the first install did not create stay user-owned and are not removed;
+- application allow/exclude/scan settings, boot-guard flags, and existing driver NVRAM values are kept;
+- restart once after the update. If an updated `/Library/Extensions` kext needs macOS approval, the installer opens
+  Privacy & Security so you can click **Allow** before restarting.
+
+The release identity covers the shipped content recorded by the signed checksum list, including service-only changes.
+Running exactly the same release again reports **already up to date** and changes no files. Do not uninstall first when
+moving to a newer release.
+
 ## If the Mac does not start
 
 1. In the OpenCore boot menu choose **RDNA4: Remove the driver (restore the pre-install config)**. It restores your previous OpenCore settings and restarts.

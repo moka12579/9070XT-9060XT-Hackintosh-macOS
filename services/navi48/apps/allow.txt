@@ -16,5 +16,7 @@ geekbench_avx2
 geekbench_aarch64
 heaven_x64.macos
 browser_x64.macos
+# Minecraft Java runs as "java"; without this name the game falls back to Apple Software Renderer
+java
 # PhoneCam (github.com/ekremx25/phonecam): phone camera / microphone / speaker; on the list it decodes the phone video on the card
 PhoneCam
