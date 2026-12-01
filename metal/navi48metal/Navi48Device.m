@@ -425,6 +425,27 @@ static kern_return_t n48_nub_entry(io_registry_entry_t port, io_registry_entry_t
     }
     return IORegistryEntryGetParentEntry(port, kIOServicePlane, nub);
 }
+// The nub's "model" is the card's full public name. _MTLDevice -productName takes only its product suffix, because -name joins it
+// with vendorName ("AMD") and familyName ("Radeon") itself. Cache the normalized value on the Navi48Device instance: one process may
+// own a Navi 44 and a Navi 48 device, so process-global state cannot describe both. A filtered property or an older kext keeps the
+// RX 9070 XT fallback used before model publishing.
+static NSString *n48_nub_product_name(uint32_t port) {
+    io_registry_entry_t nub = 0;
+    if (!port || n48_nub_entry((io_registry_entry_t)port, &nub) != KERN_SUCCESS || !nub) return nil;
+    CFTypeRef value = IORegistryEntryCreateCFProperty(nub, CFSTR("model"), kCFAllocatorDefault, 0);
+    IOObjectRelease(nub);
+    if (!value) return nil;
+    NSString *product = nil;
+    if (CFGetTypeID(value) == CFStringGetTypeID()) {
+        NSString *model = (__bridge NSString *)value;
+        NSString *prefix = @"AMD Radeon ";
+        product = [model hasPrefix:prefix] ? [model substringFromIndex:prefix.length] : [model copy];
+        if (!product.length) product = nil;
+    }
+    CFRelease(value);
+    return product;
+}
+static char n48_product_name_key;
 
 // N48G_FLAG_ABSENT (-1) = property absent (or filtered by a sandbox: the registry cannot tell), N48G_FLAG_NONUB (-2) = the nub could not be reached, 0 = false/zero, 1 = true.
 // Reads a numeric/boolean property from the accelerator's parent (the nub). WindowServer treats -1 and -2 alike (proceed); everything else declines on them (n48_gate.h).
@@ -13041,6 +13062,10 @@ static __thread int n48pc217_desc;   // Metal 217: set while a descriptor entry 
         return nil;
     }
     os_log(OS_LOG_DEFAULT, "Navi48Metal: initWithAcceleratorPort 0x%x -> %{public}s", port, self ? "ok" : "nil");
+    if (self) {
+        NSString *model = n48_nub_product_name(port);
+        if (model) objc_setAssociatedObject(self, &n48_product_name_key, model, OBJC_ASSOCIATION_COPY);
+    }
     // Metal 56 BEGIN hook_init: no runtime mutation or log with the switch off.
     if (self && n48_m3_status() == N48M3_ENABLED) n48ae_install_hooks();
     if (self && !n48_is_ws()) n48cl219_install_hook();   // Metal 219 (never in WindowServer)
@@ -13052,11 +13077,13 @@ static __thread int n48pc217_desc;   // Metal 217: set while a descriptor entry 
 
 - (BOOL)supportLazyInitialization { return N48_LAZY ? YES : NO; }
 
-// _MTLDevice -name composes vendorName/familyName/productName, skipping empty parts, joined by " "
-// (SUSPECTED from -[_MTLDevice name] at 0x7ff80f49a2f6; fallback string "Unnamed_GPU") -> "AMD Radeon RX 9070 XT".
+// _MTLDevice -name composes vendorName/familyName/productName, skipping empty parts, joined by " ".
 - (NSString *)vendorName  { n48gl109_early(__builtin_return_address(0)); return @"AMD"; }
 - (NSString *)familyName  { return @"Radeon"; }
-- (NSString *)productName { return @"RX 9070 XT"; }
+- (NSString *)productName {
+    NSString *model = objc_getAssociatedObject(self, &n48_product_name_key);
+    return model.length ? model : @"RX 9070 XT";
+}
 // Metal 145 (tests/suite compute_textures passes read_write on R32Float; the answer was the base class's 0 = none): storage images are read and
 // written without a format qualifier (shaderStorageImageRead/WriteWithoutFormat), which is what tier 2 asks for. WindowServer keeps its answer.
 - (NSUInteger)readWriteTextureSupport {

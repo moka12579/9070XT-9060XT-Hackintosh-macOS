@@ -19,7 +19,7 @@
 #include <stddef.h>
 #include <errno.h>
 #include "n48_gate.h"
-#include "../../../src/navi48-bringup/src/Navi48NativeABI.h"
+#include "../../kernel/navi48-bringup/src/Navi48NativeABI.h"
 
 static int fails, runs;
 #define CHECK(name, cond) do { int ok_ = (cond) ? 1 : 0; runs++; if (!ok_) { fails++; printf("FAIL: %s\n", name); } } while (0)
@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
             CHECK("G8: the cache class is the process class", has(pc, pc_end, "const int pcls = n48g_class(n48_is_ws(), n48_allow());"));
             CHECK("G8: the cache directory is no longer hard-coded in n48_pc_open", !has(pc, pc_end, "snprintf(N48PC.path, sizeof N48PC.path, \"%s/n48m-pipecache.bin\", dir)"));
         }
-        CHECK("G8: n48_nub_flag tells an unreachable nub (-2) from an absent property (-1)", strstr(m, "kIOServicePlane, &parent) != KERN_SUCCESS || !parent) return N48G_FLAG_NONUB;") != NULL && strstr(m, "if (!v) return N48G_FLAG_ABSENT;") != NULL);
+        CHECK("G8: n48_nub_flag tells an unreachable nub (-2) from an absent property (-1)", strstr(m, "n48_nub_entry((io_registry_entry_t)port, &parent) != KERN_SUCCESS || !parent) return N48G_FLAG_NONUB;") != NULL && strstr(m, "if (!v) return N48G_FLAG_ABSENT;") != NULL);
         free(m);
     }
     // ---- G9 ----
@@ -290,6 +290,7 @@ int main(int argc, char **argv) {
         CHECK("G14: WindowServer gets the base class's argumentBuffersSupport", strstr(m2, "return ((NSUInteger (*)(struct objc_super *, SEL))objc_msgSendSuper)(&sup, @selector(argumentBuffersSupport));") != NULL && strstr(m2, "    if (n48_is_ws()) {   // the base class") != NULL);
         CHECK("G14: argumentBuffersSupport is overridden and returns the Tier1 constant", strstr(m2, "- (NSUInteger)argumentBuffersSupport {") != NULL && strstr(m2, "return (NSUInteger)N48G_ARGBUF_TIER1; }") != NULL);
         CHECK("G14: the old Metal3 constant is gone from the .m", !strstr(m2, "N48_Metal3"));
+        CHECK("G14: productName uses the per-device nub model with the old name only as fallback", strstr(m2, "objc_setAssociatedObject(self, &n48_product_name_key, model, OBJC_ASSOCIATION_COPY)") != NULL && strstr(m2, "return model.length ? model : @\"RX 9070 XT\";") != NULL);
     }
     free(m2);
     // ---- G15 (bundle 8, G6): sandboxed applications open N48N on the accelerator port the bundle holds ----
@@ -325,7 +326,7 @@ int main(int argc, char **argv) {
         free(m5); } }
     // ---- G11 (0.0.641): the bundle build ----
     { char *pl = slurp(dir, "Info.plist");
-      CHECK("G11: Info.plist: bundle version 0.1.1, build 20", pl && strstr(pl, "<key>CFBundleShortVersionString</key>\n\t<string>0.1.1</string>") && strstr(pl, "<key>CFBundleVersion</key>\n\t<string>20</string>"));
+      CHECK("G11: Info.plist: bundle version 0.1.1, build 50", pl && strstr(pl, "<key>CFBundleShortVersionString</key>\n\t<string>0.1.1</string>") && strstr(pl, "<key>CFBundleVersion</key>\n\t<string>50</string>"));
       free(pl); }
     // ---- G16 (Metal 131): late admission of a freshly installed program ----
     CHECK("G16: a program changed 0 .. 119 s ago gets the late tries, older / unknown / future none", n48g_late_tries(0) == N48G_LATE_TRIES && n48g_late_tries(N48G_LATE_FRESH_S - 1) == N48G_LATE_TRIES &&
